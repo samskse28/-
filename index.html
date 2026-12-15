@@ -3,60 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Finity — остров</title>
+  <title>Finity — остров после крушения</title>
   <style>
     * { box-sizing: border-box; }
 body {
   margin: 0;
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  background: #101b20;
-  color: #f3ead4;
+  padding: 18px;
+  background: #10191d;
+  color: #f0e5c4;
   font: 16px system-ui, sans-serif;
 }
 
-main { width: min(96vw, 900px); }
-
-h1 { margin: 0 0 8px; }
-
-p { margin: 0 0 14px; color: #c8d2c2; }
+main { width: min(96vw, 1100px); margin: auto; }
+h1 { margin: 0 0 6px; }
+p { margin: 0 0 12px; color: #d3ddc6; }
 
 canvas {
   display: block;
   width: 100%;
-  border: 3px solid #d6c9a4;
+  height: auto;
+  border: 3px solid #d5c89f;
   border-radius: 12px;
-  background: #183e43;
+  background: #15515b;
   image-rendering: pixelated;
 }
-
-#status { margin-top: 12px; }
 
   </style>
 </head>
 <body>
   <main>
     <h1>Finity</h1>
-    <p>Ты пережил крушение и оказался на незнакомом острове. Исследуй его.</p>
-    <canvas id="game" width="800" height="500" aria-label="Игровое поле"></canvas>
-    <p id="status">Управление: WASD или стрелки. Подойди к находкам, чтобы собрать их.</p>
+    <p>Остров после крушения. Исследуй берег и собирай полезные находки.</p>
+    <canvas id="game" width="960" height="600"></canvas>
+    <p id="status">Управление: WASD или стрелки. Подойди к находкам, чтобы осмотреть их.</p>
   </main>
   <script>
     const canvas = document.querySelector("#game");
     const ctx = canvas.getContext("2d");
     const status = document.querySelector("#status");
 
+    // Убираем сглаживание, чтобы формы выглядели пиксельнее.
+    ctx.imageSmoothingEnabled = false;
+
+    const world = { width: 1800, height: 1300 };
+    const camera = { x: 0, y: 0 };
     const keys = new Set();
-    const player = { x: 400, y: 250, size: 18, speed: 2.6 };
-    const collected = new Set();
+
+    const player = {
+      x: 900, y: 650, speed: 2.5,
+      moving: false, facing: 1
+    };
+
+    const trees = [
+      { x: 720, y: 420, size: 1.1 }, { x: 940, y: 340, size: 1.2 },
+      { x: 1160, y: 430, size: 0.9 }, { x: 1350, y: 560, size: 1.15 },
+      { x: 690, y: 720, size: 1.0 }, { x: 870, y: 900, size: 1.2 },
+      { x: 1130, y: 850, size: 1.0 }, { x: 1320, y: 760, size: 1.1 },
+      { x: 1030, y: 550, size: 0.85 }, { x: 790, y: 560, size: 0.9 },
+      { x: 1190, y: 650, size: 0.9 }
+    ];
+
+    const plants = [];
+    for (let i = 0; i < 95; i++) {
+      const x = 570 + Math.random() * 660;
+      const y = 300 + Math.random() * 680;
+      plants.push({ x, y, phase: Math.random() * Math.PI * 2 });
+    }
 
     const finds = [
-      { id: "wreck", x: 170, y: 170, name: "обломок самолёта", color: "#b7a16b" },
-      { id: "berries", x: 610, y: 150, name: "лесные ягоды", color: "#d46a72" },
-      { id: "bottle", x: 570, y: 360, name: "бутылка у берега", color: "#8dd5c4" },
-      { id: "cave", x: 240, y: 390, name: "тёмный вход в пещеру", color: "#28323b" }
+      { x: 650, y: 480, name: "обломок самолёта", color: "#c5ad75", icon: "▰" },
+      { x: 1220, y: 470, name: "ягоды", color: "#e87678", icon: "●" },
+      { x: 1260, y: 850, name: "бутылка у берега", color: "#89d5c3", icon: "▮" },
+      { x: 720, y: 850, name: "вход в тёмную пещеру", color: "#29343a", icon: "●" }
     ];
+
+    const collected = new Set();
 
     addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
@@ -68,52 +89,115 @@ canvas {
 
     addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
 
-    function drawIsland() {
-      ctx.fillStyle = "#183e43";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      ctx.fillStyle = "#d5c28d";
+    function ellipse(x, y, rx, ry, color) {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.ellipse(400, 250, 345, 205, -0.08, 0, Math.PI * 2);
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.fillStyle = "#477a4f";
-      ctx.beginPath();
-      ctx.ellipse(400, 250, 285, 165, -0.08, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Небольшие деревья, чтобы не перегружать вид острова.
-      const trees = [
-        [350, 130], [460, 115], [520, 220],
-        [390, 320], [315, 260], [475, 330]
-      ];
-
-      for (const [x, y] of trees) {
-        ctx.fillStyle = "#315b3c";
-        ctx.beginPath();
-        ctx.arc(x, y, 16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#76563d";
-        ctx.fillRect(x - 3, y + 9, 6, 12);
-      }
-
-      ctx.fillStyle = "#8b9290";
-      ctx.fillRect(125, 125, 45, 28);
-      ctx.fillStyle = "#d8d0bc";
-      ctx.fillRect(135, 132, 20, 6);
     }
 
-    function drawFind(find) {
-      if (collected.has(find.id)) return;
+    function drawWater(time) {
+      ctx.fillStyle = "#15515b";
+      ctx.fillRect(0, 0, world.width, world.height);
+
+      // Мягкие полосы света на воде.
+      for (let i = 0; i < 70; i++) {
+        const x = (i * 197 + time * (8 + i % 4)) % world.width;
+        const y = (i * 113 + Math.sin(time / 700 + i) * 22) % world.height;
+        ctx.fillStyle = i % 3 === 0 ? "#286b72" : "#1c5d66";
+        ctx.fillRect(x, y, 18 + i % 22, 3);
+      }
+    }
+
+    function drawIsland(time) {
+      // Тёплая полоса песка и большая зелёная центральная часть.
+      ellipse(900, 650, 625, 455, "#c8b47e");
+      ellipse(900, 640, 535, 370, "#47794d");
+
+      // Неровные участки песчаного берега.
+      ellipse(465, 555, 55, 34, "#c8b47e");
+      ellipse(1320, 710, 68, 40, "#c8b47e");
+      ellipse(790, 1065, 95, 34, "#c8b47e");
+      ellipse(1210, 350, 60, 32, "#c8b47e");
+
+      // Небольшие тени и травяные пятна.
+      for (let i = 0; i < 34; i++) {
+        const x = 580 + (i * 173) % 650;
+        const y = 350 + (i * 127) % 600;
+        ctx.fillStyle = i % 2 ? "#4d8151" : "#416f48";
+        ctx.fillRect(x, y, 22, 5);
+      }
+
+      // Анимированные кусты и трава.
+      for (const plant of plants) {
+        const sway = Math.sin(time / 280 + plant.phase) * 3;
+        ctx.fillStyle = "#315d3e";
+        ctx.fillRect(plant.x, plant.y, 5, 12);
+        ctx.fillStyle = "#779454";
+        ctx.fillRect(plant.x - 4 + sway, plant.y - 5, 7, 7);
+        ctx.fillRect(plant.x + 2 + sway, plant.y - 8, 7, 8);
+      }
+
+      // Деревья рисуются снизу вверх, как простые пиксельные спрайты.
+      for (const tree of trees) {
+        const sway = Math.sin(time / 500 + tree.x) * 2;
+        const r = 22 * tree.size;
+        ctx.fillStyle = "#72533a";
+        ctx.fillRect(tree.x - 5, tree.y + 8, 10, 23);
+        ellipse(tree.x + sway, tree.y, r, r * 0.85, "#28553a");
+        ellipse(tree.x - r * 0.45 + sway, tree.y + 3, r * 0.55, r * 0.55, "#326642");
+        ctx.fillStyle = "#47794d";
+        ctx.fillRect(tree.x - 8 + sway, tree.y - 7, 9, 5);
+      }
+
+      // Обломок самолёта у северо-западной части острова.
+      ctx.fillStyle = "#818a83";
+      ctx.fillRect(520, 440, 64, 34);
+      ctx.fillStyle = "#c8c0a5";
+      ctx.fillRect(530, 449, 26, 7);
+      ctx.fillStyle = "#68736c";
+      ctx.fillRect(565, 434, 10, 43);
+    }
+
+    function drawFind(find, time) {
+      if (collected.has(find.name)) return;
+
+      const pulse = 1 + Math.sin(time / 220) * 0.12;
+      ctx.save();
+      ctx.translate(find.x, find.y);
+      ctx.scale(pulse, pulse);
 
       ctx.fillStyle = find.color;
       ctx.beginPath();
-      ctx.arc(find.x, find.y, 11, 0, Math.PI * 2);
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.strokeStyle = "#f4ead3";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f4ead1";
+      ctx.lineWidth = 3;
       ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawPlayer(time) {
+      const step = player.moving ? Math.sin(time / 75) * 3 : 0;
+      const x = player.x;
+      const y = player.y;
+
+      // Тень.
+      ellipse(x, y + 12, 12, 5, "rgba(20, 35, 29, 0.35)");
+
+      // Тело и голова.
+      ctx.fillStyle = "#35454a";
+      ctx.fillRect(x - 7, y - 2, 14, 17);
+      ctx.fillStyle = "#e7d09a";
+      ctx.fillRect(x - 7, y - 13, 14, 13);
+      ctx.fillStyle = "#243137";
+      ctx.fillRect(x + (player.facing > 0 ? 2 : -5), y - 8, 3, 3);
+
+      // Ноги двигаются при ходьбе.
+      ctx.fillStyle = "#242f34";
+      ctx.fillRect(x - 6, y + 13, 5, 7 + step);
+      ctx.fillRect(x + 1, y + 13, 5, 7 - step);
     }
 
     function update() {
@@ -125,42 +209,45 @@ canvas {
       if (keys.has("arrowup") || keys.has("w")) dy--;
       if (keys.has("arrowdown") || keys.has("s")) dy++;
 
+      player.moving = Boolean(dx || dy);
+      if (dx) player.facing = Math.sign(dx);
+
       if (dx && dy) {
         dx *= Math.SQRT1_2;
         dy *= Math.SQRT1_2;
       }
 
-      player.x = Math.max(75, Math.min(725, player.x + dx * player.speed));
-      player.y = Math.max(70, Math.min(430, player.y + dy * player.speed));
+      player.x = Math.max(390, Math.min(1410, player.x + dx * player.speed));
+      player.y = Math.max(280, Math.min(1020, player.y + dy * player.speed));
+
+      camera.x = Math.max(0, Math.min(world.width - canvas.width, player.x - canvas.width / 2));
+      camera.y = Math.max(0, Math.min(world.height - canvas.height, player.y - canvas.height / 2));
 
       for (const find of finds) {
-        const distance = Math.hypot(player.x - find.x, player.y - find.y);
-        if (distance < 27 && !collected.has(find.id)) {
-          collected.add(find.id);
-          status.textContent = `Ты нашёл: ${find.name}. Собрано: ${collected.size}/${finds.length}.`;
+        if (collected.has(find.name)) continue;
+        if (Math.hypot(player.x - find.x, player.y - find.y) < 30) {
+          collected.add(find.name);
+          status.textContent = `Ты нашёл: ${find.name}. Найдено: ${collected.size}/${finds.length}.`;
         }
       }
     }
 
-    function drawPlayer() {
-      ctx.fillStyle = "#e8d6a5";
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, player.size / 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#293238";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-
-    function frame() {
+    function frame(time) {
       update();
-      drawIsland();
-      finds.forEach(drawFind);
-      drawPlayer();
+
+      ctx.save();
+      ctx.translate(-camera.x, -camera.y);
+
+      drawWater(time);
+      drawIsland(time);
+      finds.forEach((find) => drawFind(find, time));
+      drawPlayer(time);
+
+      ctx.restore();
       requestAnimationFrame(frame);
     }
 
-    frame();
+    requestAnimationFrame(frame);
   </script>
 </body>
 </html>
