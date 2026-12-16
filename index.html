@@ -67,56 +67,16 @@ button {
 button:hover { background: #38564b; }
 
 #game {
-  display: block;
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  border: 3px solid #d5c89f;
-  border-radius: 12px;
-  background: #15515b;
-  image-rendering: pixelated;
-}
-
-#status {
-  flex: 0 0 auto;
-  min-height: 20px;
-  margin: 0;
-  color: #d3ddc6;
-  font-size: 14px;
-}
-
-#mapPanel {
-  position: fixed;
-  z-index: 5;
-  right: 18px;
-  top: 72px;
-  width: min(340px, 80vw);
-  padding: 12px;
-  border: 2px solid #d5c89f;
-  border-radius: 10px;
-  background: rgba(16, 25, 29, 0.96);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
-}
-
-#mapPanel[hidden] { display: none; }
-
-#mapPanel h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-
-#mapCanvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid #d5c89f;
-  background: #15515b;
-}
-
-#mapHint {
-  margin: 8px 0 0;
-  color: #d3ddc6;
-  font-size: 12px;
+display: block;
+flex: 1 1 auto;
+width: 100%;
+height: 100%;
+min-height: 0;
+object-fit: contain;
+border: 3px solid #d5c89f;
+border-radius: 12px;
+background: #15515b;
+image-rendering: pixelated;
 }
 
 @media (max-width: 600px) {
@@ -323,40 +283,29 @@ button:hover { background: #38564b; }
       }
 
       // Небольшие деревья с лёгким движением кроны.
-      for (const tree of trees) {
-        const sway = Math.sin(time / 500 + tree.phase) * 2;
-        const radius = 20 * tree.size;
+     for (const tree of trees) {
+  const sway = Math.sin(time / 650 + tree.phase) * 1.5;
+  const r = 22 * tree.size;
 
-        ctx.fillStyle = "#72533a";
-        ctx.fillRect(tree.x - 5, tree.y + 8, 10, 23);
+  // Мягкая тень под кроной
+  ellipse(tree.x + 5, tree.y + 20, r * 0.9, r * 0.28, "rgba(25, 45, 31, 0.28)");
 
-        ellipse(
-          ctx,
-          tree.x + sway,
-          tree.y,
-          radius,
-          radius * 0.82,
-          "#28553a"
-        );
+  // Ствол с более светлой стороной
+  ctx.fillStyle = "#60452f";
+  ctx.fillRect(tree.x - 6, tree.y + 2, 12, 27);
+  ctx.fillStyle = "#896344";
+  ctx.fillRect(tree.x - 5, tree.y + 3, 4, 24);
 
-        ellipse(
-          ctx,
-          tree.x - radius * 0.4 + sway,
-          tree.y + 3,
-          radius * 0.52,
-          radius * 0.5,
-          "#326642"
-        );
-      }
+  // Нижние ветви и несколько слоёв листвы
+  ellipse(tree.x + sway, tree.y - 5, r * 0.82, r * 0.62, "#244d35");
+  ellipse(tree.x - r * 0.38 + sway, tree.y - 10, r * 0.55, r * 0.48, "#326642");
+  ellipse(tree.x + r * 0.34 + sway, tree.y - 12, r * 0.56, r * 0.50, "#3b7247");
+  ellipse(tree.x + sway, tree.y - 20, r * 0.55, r * 0.48, "#477d4d");
 
-      // Обломок самолёта.
-      ctx.fillStyle = "#818a83";
-      ctx.fillRect(960, 960, 90, 42);
-      ctx.fillStyle = "#c8c0a5";
-      ctx.fillRect(974, 970, 32, 8);
-      ctx.fillStyle = "#68736c";
-      ctx.fillRect(1023, 950, 12, 58);
-    }
+  // Светлые участки листвы
+  ellipse(tree.x - r * 0.25 + sway, tree.y - 22, r * 0.22, r * 0.15, "#5a8b50");
+  ellipse(tree.x + r * 0.28 + sway, tree.y - 8, r * 0.18, r * 0.13, "#56874b");
+}
 
     function drawFind(find, time) {
       if (collected.has(find.name)) return;
@@ -494,15 +443,16 @@ button:hover { background: #38564b; }
       if (isInsideIsland(nextX, player.y, 55)) player.x = nextX;
       if (isInsideIsland(player.x, nextY, 55)) player.y = nextY;
 
-      camera.x = Math.max(
-        0,
-        Math.min(world.width - canvas.width, player.x - canvas.width / 2)
-      );
-
-      camera.y = Math.max(
-        0,
-        Math.min(world.height - canvas.height, player.y - canvas.height / 2)
-      );
+      const viewWidth = canvas.clientWidth;
+const viewHeight = canvas.clientHeight;
+camera.x = Math.max(
+0,
+Math.min(world.width - viewWidth, player.x - viewWidth / 2)
+);
+camera.y = Math.max(
+0,
+Math.min(world.height - viewHeight, player.y - viewHeight / 2)
+);
 
       for (const find of finds) {
         if (collected.has(find.name)) continue;
