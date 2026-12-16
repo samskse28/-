@@ -67,16 +67,56 @@ button {
 button:hover { background: #38564b; }
 
 #game {
-display: block;
-flex: 1 1 auto;
-width: 100%;
-height: 100%;
-min-height: 0;
-object-fit: contain;
-border: 3px solid #d5c89f;
-border-radius: 12px;
-background: #15515b;
-image-rendering: pixelated;
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 3px solid #d5c89f;
+  border-radius: 12px;
+  background: #15515b;
+  image-rendering: pixelated;
+}
+
+#status {
+  flex: 0 0 auto;
+  min-height: 20px;
+  margin: 0;
+  color: #d3ddc6;
+  font-size: 14px;
+}
+
+#mapPanel {
+  position: fixed;
+  z-index: 5;
+  right: 18px;
+  top: 72px;
+  width: min(340px, 80vw);
+  padding: 12px;
+  border: 2px solid #d5c89f;
+  border-radius: 10px;
+  background: rgba(16, 25, 29, 0.96);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+#mapPanel[hidden] { display: none; }
+
+#mapPanel h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+#mapCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #d5c89f;
+  background: #15515b;
+}
+
+#mapHint {
+  margin: 8px 0 0;
+  color: #d3ddc6;
+  font-size: 12px;
 }
 
 @media (max-width: 600px) {
@@ -118,9 +158,6 @@ image-rendering: pixelated;
     const mapPanel = document.querySelector("#mapPanel");
     const mapButton = document.querySelector("#mapButton");
     const fullscreenButton = document.querySelector("#fullscreenButton");
-
-    ctx.imageSmoothingEnabled = false;
-    mapCtx.imageSmoothingEnabled = false;
 
     const world = { width: 4800, height: 3000 };
     const camera = { x: 0, y: 0 };
@@ -166,7 +203,6 @@ image-rendering: pixelated;
     function isInsideIsland(x, y, padding = 0) {
       const rx = island.rx - padding;
       const ry = island.ry - padding;
-
       if (rx <= 0 || ry <= 0) return false;
 
       const dx = (x - island.x) / rx;
@@ -238,11 +274,10 @@ image-rendering: pixelated;
     }
 
     function drawIsland(time) {
-      // Берег и основная земля — вытянутая форма с неровностями.
       ellipse(ctx, island.x, island.y, island.rx, island.ry, "#c8b47e");
       ellipse(ctx, island.x, island.y, island.rx - 125, island.ry - 115, "#47794d");
 
-      // Дополнительные выступы и бухты.
+      // Выступы, бухты и полуострова.
       ellipse(ctx, 780, 1120, 290, 190, "#c8b47e");
       ellipse(ctx, 840, 1110, 215, 125, "#47794d");
 
@@ -255,11 +290,11 @@ image-rendering: pixelated;
       ellipse(ctx, 4030, 1220, 190, 300, "#c8b47e");
       ellipse(ctx, 3990, 1220, 125, 225, "#47794d");
 
-      // Внутреннее озеро.
+      // Озеро.
       ellipse(ctx, 2550, 1240, 300, 180, "#c8b47e");
       ellipse(ctx, 2550, 1240, 245, 130, "#286b72");
 
-      // Качающиеся травинки.
+      // Трава.
       for (const plant of plants) {
         const sway = Math.sin(time / 300 + plant.phase) * 2;
         const size = plant.size;
@@ -282,30 +317,70 @@ image-rendering: pixelated;
         );
       }
 
-      // Небольшие деревья с лёгким движением кроны.
-     for (const tree of trees) {
-  const sway = Math.sin(time / 650 + tree.phase) * 1.5;
-  const r = 22 * tree.size;
+      // Деревья с тенью, фактурным стволом и несколькими слоями кроны.
+      for (const tree of trees) {
+        const sway = Math.sin(time / 650 + tree.phase) * 1.5;
+        const r = 22 * tree.size;
 
-  // Мягкая тень под кроной
-  ellipse(tree.x + 5, tree.y + 20, r * 0.9, r * 0.28, "rgba(25, 45, 31, 0.28)");
+        ellipse(
+          ctx,
+          tree.x + 5,
+          tree.y + 20,
+          r * 0.9,
+          r * 0.28,
+          "rgba(25, 45, 31, 0.28)"
+        );
 
-  // Ствол с более светлой стороной
-  ctx.fillStyle = "#60452f";
-  ctx.fillRect(tree.x - 6, tree.y + 2, 12, 27);
-  ctx.fillStyle = "#896344";
-  ctx.fillRect(tree.x - 5, tree.y + 3, 4, 24);
+        ctx.fillStyle = "#60452f";
+        ctx.fillRect(tree.x - 6, tree.y + 2, 12, 27);
+        ctx.fillStyle = "#896344";
+        ctx.fillRect(tree.x - 5, tree.y + 3, 4, 24);
 
-  // Нижние ветви и несколько слоёв листвы
-  ellipse(tree.x + sway, tree.y - 5, r * 0.82, r * 0.62, "#244d35");
-  ellipse(tree.x - r * 0.38 + sway, tree.y - 10, r * 0.55, r * 0.48, "#326642");
-  ellipse(tree.x + r * 0.34 + sway, tree.y - 12, r * 0.56, r * 0.50, "#3b7247");
-  ellipse(tree.x + sway, tree.y - 20, r * 0.55, r * 0.48, "#477d4d");
+        ellipse(ctx, tree.x + sway, tree.y - 5, r * 0.82, r * 0.62, "#244d35");
+        ellipse(
+          ctx,
+          tree.x - r * 0.38 + sway,
+          tree.y - 10,
+          r * 0.55,
+          r * 0.48,
+          "#326642"
+        );
+        ellipse(
+          ctx,
+          tree.x + r * 0.34 + sway,
+          tree.y - 12,
+          r * 0.56,
+          r * 0.50,
+          "#3b7247"
+        );
+        ellipse(ctx, tree.x + sway, tree.y - 20, r * 0.55, r * 0.48, "#477d4d");
 
-  // Светлые участки листвы
-  ellipse(tree.x - r * 0.25 + sway, tree.y - 22, r * 0.22, r * 0.15, "#5a8b50");
-  ellipse(tree.x + r * 0.28 + sway, tree.y - 8, r * 0.18, r * 0.13, "#56874b");
-}
+        ellipse(
+          ctx,
+          tree.x - r * 0.25 + sway,
+          tree.y - 22,
+          r * 0.22,
+          r * 0.15,
+          "#5a8b50"
+        );
+        ellipse(
+          ctx,
+          tree.x + r * 0.28 + sway,
+          tree.y - 8,
+          r * 0.18,
+          r * 0.13,
+          "#56874b"
+        );
+      }
+
+      // Обломок самолёта.
+      ctx.fillStyle = "#818a83";
+      ctx.fillRect(960, 960, 90, 42);
+      ctx.fillStyle = "#c8c0a5";
+      ctx.fillRect(974, 970, 32, 8);
+      ctx.fillStyle = "#68736c";
+      ctx.fillRect(1023, 950, 12, 58);
+    }
 
     function drawFind(find, time) {
       if (collected.has(find.name)) return;
@@ -358,7 +433,6 @@ image-rendering: pixelated;
       mapCtx.fillStyle = "#15515b";
       mapCtx.fillRect(0, 0, w, h);
 
-      // Остров с теми же размерами и силуэтом, что в игровом мире.
       mapCtx.fillStyle = "#c8b47e";
       mapCtx.beginPath();
 
@@ -395,7 +469,6 @@ image-rendering: pixelated;
       mapCtx.closePath();
       mapCtx.fill();
 
-      // Озеро.
       ellipse(
         mapCtx,
         2550 * scaleX,
@@ -405,20 +478,33 @@ image-rendering: pixelated;
         "#286b72"
       );
 
-      // Предметы на карте.
       for (const find of finds) {
         if (collected.has(find.name)) continue;
         ellipse(mapCtx, find.x * scaleX, find.y * scaleY, 3, 3, find.color);
       }
 
-      // Позиция игрока.
       ellipse(mapCtx, player.x * scaleX, player.y * scaleY, 5, 5, "#ff5555");
+
       mapCtx.strokeStyle = "#ffffff";
       mapCtx.lineWidth = 1.5;
       mapCtx.beginPath();
       mapCtx.arc(player.x * scaleX, player.y * scaleY, 5, 0, Math.PI * 2);
       mapCtx.stroke();
     }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
 
     function update() {
       let dx = 0;
@@ -444,15 +530,17 @@ image-rendering: pixelated;
       if (isInsideIsland(player.x, nextY, 55)) player.y = nextY;
 
       const viewWidth = canvas.clientWidth;
-const viewHeight = canvas.clientHeight;
-camera.x = Math.max(
-0,
-Math.min(world.width - viewWidth, player.x - viewWidth / 2)
-);
-camera.y = Math.max(
-0,
-Math.min(world.height - viewHeight, player.y - viewHeight / 2)
-);
+      const viewHeight = canvas.clientHeight;
+
+      camera.x = Math.max(
+        0,
+        Math.min(world.width - viewWidth, player.x - viewWidth / 2)
+      );
+
+      camera.y = Math.max(
+        0,
+        Math.min(world.height - viewHeight, player.y - viewHeight / 2)
+      );
 
       for (const find of finds) {
         if (collected.has(find.name)) continue;
@@ -470,7 +558,8 @@ Math.min(world.height - viewHeight, player.y - viewHeight / 2)
       mapPanel.hidden = !opening;
       mapButton.setAttribute("aria-expanded", String(opening));
       mapButton.textContent = opening ? "Закрыть карту" : "Карта";
-      drawMap();
+
+      if (opening) drawMap();
     });
 
     fullscreenButton.addEventListener("click", async () => {
@@ -486,12 +575,21 @@ Math.min(world.height - viewHeight, player.y - viewHeight / 2)
     });
 
     document.addEventListener("fullscreenchange", () => {
-      fullscreenButton.textContent =
-        document.fullscreenElement ? "Выйти из полного экрана" : "На весь экран";
+      fullscreenButton.textContent = document.fullscreenElement
+        ? "Выйти из полного экрана"
+        : "На весь экран";
+      resizeCanvas();
     });
 
     function frame(time) {
       update();
+
+      const dpr = window.devicePixelRatio || 1;
+      const viewWidth = canvas.width / dpr;
+      const viewHeight = canvas.height / dpr;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, viewWidth, viewHeight);
 
       ctx.save();
       ctx.translate(-camera.x, -camera.y);
