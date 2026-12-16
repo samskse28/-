@@ -4,31 +4,289 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Finity — остров после крушения</title>
-  <style>
-    * { box-sizing: border-box; }
-body {
-  margin: 0;
-  padding: 18px;
-  background: #10191d;
-  color: #f0e5c4;
-  font: 16px system-ui, sans-serif;
-}
+  <script>
+  const canvas = document.querySelector("#game");
+  const ctx = canvas.getContext("2d");
+  const status = document.querySelector("#status");
 
-main { width: min(96vw, 1100px); margin: auto; }
-h1 { margin: 0 0 6px; }
-p { margin: 0 0 12px; color: #d3ddc6; }
+  const world = { width: 4800, height: 3000 };
+  const camera = { x: 0, y: 0 };
+  const keys = new Set();
 
-canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 3px solid #d5c89f;
-  border-radius: 12px;
-  background: #15515b;
-  image-rendering: pixelated;
-}
+  const island = { x: 2400, y: 1500, rx: 2180, ry: 1280 };
+  const player = { x: 2400, y: 1500, speed: 3, moving: false, facing: 1 };
 
-  </style>
+  const collected = new Set();
+  const trees = [];
+  const plants = [];
+
+  const finds = [
+    { x: 1050, y: 1020, name: "обломок самолёта", color: "#c5ad75" },
+    { x: 3550, y: 900, name: "лесные ягоды", color: "#e87678" },
+    { x: 3700, y: 2030, name: "бутылка у берега", color: "#89d5c3" },
+    { x: 1450, y: 2150, name: "вход в тёмную пещеру", color: "#29343a" }
+  ];
+
+  function seededRandom(seed) {
+    let value = seed;
+    return function () {
+      value = (value * 16807) % 2147483647;
+      return (value - 1) / 2147483646;
+    };
+  }
+
+  const random = seededRandom(42);
+
+  function isInsideIsland(x, y, padding = 0) {
+    const rx = island.rx - padding;
+    const ry = island.ry - padding;
+    if (rx <= 0 || ry <= 0) return false;
+
+    const dx = (x - island.x) / rx;
+    const dy = (y - island.y) / ry;
+
+    // Базовый овал с выступами и бухтами по краям.
+    const edge =
+      1
+      + 0.075 * Math.sin((x - island.x) / 260)
+      + 0.045 * Math.sin((y - island.y) / 190)
+      + 0.035 * Math.sin((x + y) / 150);
+
+    return dx * dx + dy * dy < edge * edge;
+  }
+
+  for (let i = 0; i < 430; i++) {
+    const x = island.x - island.rx + random() * island.rx * 2;
+    const y = island.y - island.ry + random() * island.ry * 2;
+
+    if (isInsideIsland(x, y, 150)) {
+      trees.push({
+        x, y,
+        size: 0.7 + random() * 0.5,
+        phase: random() * Math.PI * 2
+      });
+    }
+  }
+
+  for (let i = 0; i < 1900; i++) {
+    const x = island.x - island.rx + random() * island.rx * 2;
+    const y = island.y - island.ry + random() * island.ry * 2;
+
+    if (isInsideIsland(x, y, 75)) {
+      plants.push({
+        x, y,
+        size: 0.65 + random() * 0.55,
+        phase: random() * Math.PI * 2
+      });
+    }
+  }
+
+  addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+      event.preventDefault();
+    }
+
+    keys.add(key);
+  });
+
+  addEventListener("keyup", (event) => {
+    keys.delete(event.key.toLowerCase());
+  });
+
+  function ellipse(x, y, rx, ry, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawWater(time) {
+    ctx.fillStyle = "#15515b";
+    ctx.fillRect(0, 0, world.width, world.height);
+
+    for (let i = 0; i < 170; i++) {
+      const x = (i * 197 + time * (8 + i % 4)) % world.width;
+      const y = (i * 113 + Math.sin(time / 700 + i) * 22) % world.height;
+
+      ctx.fillStyle = i % 3 === 0 ? "#286b72" : "#1c5d66";
+      ctx.fillRect(x, y, 18 + i % 22, 3);
+    }
+  }
+
+  function drawIsland(time) {
+    // Вытянутый песчаный берег и широкая внутренняя территория.
+    ellipse(island.x, island.y, island.rx, island.ry, "#c8b47e");
+    ellipse(island.x, island.y, island.rx - 125, island.ry - 115, "#47794d");
+
+    // Выступы, бухты и небольшие полуострова.
+    ellipse(780, 1120, 290, 190, "#c8b47e");
+    ellipse(840, 1110, 215, 125, "#47794d");
+
+    ellipse(1650, 300, 330, 170, "#c8b47e");
+    ellipse(1660, 330, 250, 110, "#47794d");
+
+    ellipse(3020, 2570, 310, 170, "#c8b47e");
+    ellipse(3020, 2540, 235, 105, "#47794d");
+
+    ellipse(4030, 1220, 190, 300, "#c8b47e");
+    ellipse(3990, 1220, 125, 225, "#47794d");
+
+    // Внутреннее озеро.
+    ellipse(2550, 1240, 300, 180, "#c8b47e");
+    ellipse(2550, 1240, 245, 130, "#286b72");
+
+    // Травинки немного качаются.
+    for (const plant of plants) {
+      const sway = Math.sin(time / 300 + plant.phase) * 2;
+      const size = plant.size;
+
+      ctx.fillStyle = "#315d3e";
+      ctx.fillRect(plant.x, plant.y, 4 * size, 10 * size);
+
+      ctx.fillStyle = "#779454";
+      ctx.fillRect(
+        plant.x - 4 * size + sway,
+        plant.y - 5 * size,
+        7 * size,
+        6 * size
+      );
+      ctx.fillRect(
+        plant.x + 2 * size + sway,
+        plant.y - 8 * size,
+        7 * size,
+        7 * size
+      );
+    }
+
+    // Деревья расставлены редко, чтобы остров оставался проходимым.
+    for (const tree of trees) {
+      const sway = Math.sin(time / 500 + tree.phase) * 2;
+      const radius = 20 * tree.size;
+
+      ctx.fillStyle = "#72533a";
+      ctx.fillRect(tree.x - 5, tree.y + 8, 10, 23);
+
+      ellipse(tree.x + sway, tree.y, radius, radius * 0.82, "#28553a");
+      ellipse(
+        tree.x - radius * 0.4 + sway,
+        tree.y + 3,
+        radius * 0.52,
+        radius * 0.5,
+        "#326642"
+      );
+    }
+
+    // Обломок самолёта на западной стороне острова.
+    ctx.fillStyle = "#818a83";
+    ctx.fillRect(960, 960, 90, 42);
+    ctx.fillStyle = "#c8c0a5";
+    ctx.fillRect(974, 970, 32, 8);
+    ctx.fillStyle = "#68736c";
+    ctx.fillRect(1023, 950, 12, 58);
+  }
+
+  function drawFind(find, time) {
+    if (collected.has(find.name)) return;
+
+    const pulse = 1 + Math.sin(time / 220) * 0.12;
+
+    ctx.save();
+    ctx.translate(find.x, find.y);
+    ctx.scale(pulse, pulse);
+
+    ellipse(0, 0, 13, 13, find.color);
+    ctx.strokeStyle = "#f4ead1";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawPlayer(time) {
+    const step = player.moving ? Math.sin(time / 75) * 3 : 0;
+    const x = player.x;
+    const y = player.y;
+
+    ellipse(x, y + 12, 12, 5, "rgba(20, 35, 29, 0.35)");
+
+    ctx.fillStyle = "#35454a";
+    ctx.fillRect(x - 7, y - 2, 14, 17);
+
+    ctx.fillStyle = "#e7d09a";
+    ctx.fillRect(x - 7, y - 13, 14, 13);
+
+    ctx.fillStyle = "#243137";
+    ctx.fillRect(x + (player.facing > 0 ? 2 : -5), y - 8, 3, 3);
+
+    ctx.fillStyle = "#242f34";
+    ctx.fillRect(x - 6, y + 13, 5, 7 + step);
+    ctx.fillRect(x + 1, y + 13, 5, 7 - step);
+  }
+
+  function update() {
+    let dx = 0;
+    let dy = 0;
+
+    if (keys.has("arrowleft") || keys.has("a")) dx--;
+    if (keys.has("arrowright") || keys.has("d")) dx++;
+    if (keys.has("arrowup") || keys.has("w")) dy--;
+    if (keys.has("arrowdown") || keys.has("s")) dy++;
+
+    player.moving = Boolean(dx || dy);
+    if (dx) player.facing = Math.sign(dx);
+
+    if (dx && dy) {
+      dx *= Math.SQRT1_2;
+      dy *= Math.SQRT1_2;
+    }
+
+    const nextX = player.x + dx * player.speed;
+    const nextY = player.y + dy * player.speed;
+
+    if (isInsideIsland(nextX, player.y, 55)) player.x = nextX;
+    if (isInsideIsland(player.x, nextY, 55)) player.y = nextY;
+
+    camera.x = Math.max(
+      0,
+      Math.min(world.width - canvas.width, player.x - canvas.width / 2)
+    );
+    camera.y = Math.max(
+      0,
+      Math.min(world.height - canvas.height, player.y - canvas.height / 2)
+    );
+
+    for (const find of finds) {
+      if (collected.has(find.name)) continue;
+
+      if (Math.hypot(player.x - find.x, player.y - find.y) < 30) {
+        collected.add(find.name);
+        status.textContent =
+          `Ты нашёл: ${find.name}. Найдено: ${collected.size}/${finds.length}.`;
+      }
+    }
+  }
+
+  function frame(time) {
+    update();
+
+    ctx.save();
+    ctx.translate(-camera.x, -camera.y);
+
+    drawWater(time);
+    drawIsland(time);
+    finds.forEach((find) => drawFind(find, time));
+    drawPlayer(time);
+
+    ctx.restore();
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+</script>
 </head>
 <body>
   <main>
