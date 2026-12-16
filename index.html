@@ -143,7 +143,7 @@ button:hover { background: #38564b; }
       </div>
     </header>
 <canvas id="game" width="960" height="600"></canvas>
-<p id="status">Управление: WASD или стрелки. Исследуй руины и найди вход в шахту. Масштаб: + / −.</p>
+<p id="status">Управление: WASD или стрелки. Ищи руины и вход в шахту. Масштаб: + / −.</p>
 
   </div>
   <aside id="mapPanel" hidden>
@@ -162,10 +162,12 @@ button:hover { background: #38564b; }
     const fullscreenButton = document.querySelector("#fullscreenButton");
 
     const world = { width: 4800, height: 3000 };
+    const island = { x: 2400, y: 1500, rx: 2180, ry: 1280 };
     const camera = { x: 0, y: 0 };
     const keys = new Set();
 
-    const island = { x: 2400, y: 1500, rx: 2180, ry: 1280 };
+    let zoom = 1.65;
+
     const player = {
       x: 2400,
       y: 1500,
@@ -174,24 +176,23 @@ button:hover { background: #38564b; }
       facing: 1
     };
 
-    let zoom = 1.65;
-
     const trees = [];
-    const plants = [];
+    const grass = [];
+    const rocks = [];
     const collected = new Set();
 
     const ruins = [
-      { x: 1450, y: 1050, type: "watchtower" },
-      { x: 3100, y: 760, type: "house" },
-      { x: 3400, y: 1770, type: "walls" },
-      { x: 1850, y: 2100, type: "camp" }
+      { x: 1420, y: 1030, name: "Старая башня" },
+      { x: 3070, y: 760, name: "Разрушенный дом" },
+      { x: 3350, y: 1740, name: "Каменные стены" },
+      { x: 1850, y: 2100, name: "Заброшенный лагерь" }
     ];
 
     const finds = [
-      { x: 1050, y: 1020, name: "обломок самолёта", color: "#c5ad75", kind: "plane" },
-      { x: 3550, y: 900, name: "лесные ягоды", color: "#e87678", kind: "berries" },
-      { x: 3700, y: 2030, name: "бутылка у берега", color: "#89d5c3", kind: "bottle" },
-      { x: 1450, y: 2150, name: "вход в шахту", color: "#24292b", kind: "mine" }
+      { x: 1050, y: 1020, name: "обломок самолёта", kind: "plane", color: "#c5ad75" },
+      { x: 3550, y: 900, name: "лесные ягоды", kind: "berries", color: "#e87678" },
+      { x: 3700, y: 2030, name: "бутылка у берега", kind: "bottle", color: "#89d5c3" },
+      { x: 1450, y: 2150, name: "вход в шахту", kind: "mine", color: "#24292b" }
     ];
 
     function seededRandom(seed) {
@@ -222,30 +223,42 @@ button:hover { background: #38564b; }
       return dx * dx + dy * dy < islandEdge(x, y) ** 2;
     }
 
-    for (let i = 0; i < 430; i++) {
+    for (let i = 0; i < 390; i++) {
       const x = island.x - island.rx + random() * island.rx * 2;
       const y = island.y - island.ry + random() * island.ry * 2;
 
       if (isInsideIsland(x, y, 150)) {
         trees.push({
-          x,
-          y,
-          size: 0.7 + random() * 0.5,
+          x, y,
+          size: 0.75 + random() * 0.5,
           phase: random() * Math.PI * 2
         });
       }
     }
 
-    for (let i = 0; i < 1900; i++) {
+    for (let i = 0; i < 3200; i++) {
       const x = island.x - island.rx + random() * island.rx * 2;
       const y = island.y - island.ry + random() * island.ry * 2;
 
-      if (isInsideIsland(x, y, 75)) {
-        plants.push({
-          x,
-          y,
-          size: 0.65 + random() * 0.55,
+      if (isInsideIsland(x, y, 90)) {
+        grass.push({
+          x, y,
+          size: 0.7 + random() * 0.9,
+          shade: random(),
           phase: random() * Math.PI * 2
+        });
+      }
+    }
+
+    for (let i = 0; i < 100; i++) {
+      const x = island.x - island.rx + random() * island.rx * 2;
+      const y = island.y - island.ry + random() * island.ry * 2;
+
+      if (isInsideIsland(x, y, 100)) {
+        rocks.push({
+          x, y,
+          size: 3 + random() * 7,
+          shade: random()
         });
       }
     }
@@ -281,18 +294,16 @@ button:hover { background: #38564b; }
       for (let i = 0; i < 170; i++) {
         const x = (i * 197 + time * (8 + i % 4)) % world.width;
         const y = (i * 113 + Math.sin(time / 700 + i) * 22) % world.height;
-
         ctx.fillStyle = i % 3 === 0 ? "#286b72" : "#1c5d66";
         ctx.fillRect(x, y, 18 + i % 22, 3);
       }
     }
 
-    function drawIsland(time) {
-      // Главный остров: широкий, вытянутый, с песчаной каймой.
+    function drawIslandBase() {
       ellipse(ctx, island.x, island.y, island.rx, island.ry, "#c8b47e");
       ellipse(ctx, island.x, island.y, island.rx - 125, island.ry - 115, "#47794d");
 
-      // Неровные выступы берега и бухты.
+      // Небольшие песчаные заливы и выступы берега.
       ellipse(ctx, 780, 1120, 290, 190, "#c8b47e");
       ellipse(ctx, 840, 1110, 215, 125, "#47794d");
       ellipse(ctx, 1650, 300, 330, 170, "#c8b47e");
@@ -301,127 +312,208 @@ button:hover { background: #38564b; }
       ellipse(ctx, 3020, 2540, 235, 105, "#47794d");
       ellipse(ctx, 4030, 1220, 190, 300, "#c8b47e");
       ellipse(ctx, 3990, 1220, 125, 225, "#47794d");
+    }
 
-      // Качающаяся трава.
-      for (const plant of plants) {
-        const sway = Math.sin(time / 300 + plant.phase) * 2;
-        const size = plant.size;
+    function drawGroundDetails(time) {
+      // Неравномерные оттенки травы вместо гладкой одноцветной заливки.
+      for (const tuft of grass) {
+        const sway = Math.sin(time / 360 + tuft.phase) * 1.5;
+        const s = tuft.size;
+        const color = tuft.shade > 0.68 ? "#608550"
+          : tuft.shade > 0.35 ? "#527d4d" : "#3e7047";
 
-        ctx.fillStyle = "#315d3e";
-        ctx.fillRect(plant.x, plant.y, 4 * size, 10 * size);
-        ctx.fillStyle = "#779454";
-        ctx.fillRect(plant.x - 4 * size + sway, plant.y - 5 * size, 7 * size, 6 * size);
-        ctx.fillRect(plant.x + 2 * size + sway, plant.y - 8 * size, 7 * size, 7 * size);
+        ctx.fillStyle = color;
+        ctx.fillRect(tuft.x - s + sway, tuft.y, s * 2, s * 1.4);
+        ctx.fillRect(tuft.x + s + sway, tuft.y - s * 1.2, s * 1.8, s * 1.4);
+        ctx.fillStyle = "rgba(35, 75, 43, 0.45)";
+        ctx.fillRect(tuft.x, tuft.y + s, 2, s * 1.3);
       }
 
-      // Деревья с тенью, фактурным стволом и многослойной кроной.
-      for (const tree of trees) {
-        const sway = Math.sin(time / 650 + tree.phase) * 1.5;
-        const r = 22 * tree.size;
-
-        ellipse(
-          ctx, tree.x + 5, tree.y + 20,
-          r * 0.9, r * 0.28, "rgba(25, 45, 31, 0.28)"
-        );
-
-        ctx.fillStyle = "#60452f";
-        ctx.fillRect(tree.x - 6, tree.y + 2, 12, 27);
-        ctx.fillStyle = "#896344";
-        ctx.fillRect(tree.x - 5, tree.y + 3, 4, 24);
-
-        ellipse(ctx, tree.x + sway, tree.y - 5, r * 0.82, r * 0.62, "#244d35");
-        ellipse(ctx, tree.x - r * 0.38 + sway, tree.y - 10, r * 0.55, r * 0.48, "#326642");
-        ellipse(ctx, tree.x + r * 0.34 + sway, tree.y - 12, r * 0.56, r * 0.50, "#3b7247");
-        ellipse(ctx, tree.x + sway, tree.y - 20, r * 0.55, r * 0.48, "#477d4d");
-        ellipse(ctx, tree.x - r * 0.25 + sway, tree.y - 22, r * 0.22, r * 0.15, "#5a8b50");
-        ellipse(ctx, tree.x + r * 0.28 + sway, tree.y - 8, r * 0.18, r * 0.13, "#56874b");
+      // Мелкие камни с бликом и тенью.
+      for (const rock of rocks) {
+        const shade = rock.shade > 0.5 ? "#777669" : "#66675d";
+        ellipse(ctx, rock.x + 2, rock.y + 3, rock.size * 1.2, rock.size * 0.55, "rgba(25, 45, 31, 0.25)");
+        ellipse(ctx, rock.x, rock.y, rock.size, rock.size * 0.7, shade);
+        ellipse(ctx, rock.x - rock.size * 0.25, rock.y - rock.size * 0.2, rock.size * 0.35, rock.size * 0.18, "#96917b");
       }
+    }
 
-      // Разрушенные строения.
-      drawRuins();
+    function drawTree(tree, time) {
+      const sway = Math.sin(time / 700 + tree.phase) * 1.2;
+      const r = 20 * tree.size;
+
+      // Тень дерева.
+      ellipse(ctx, tree.x + 9, tree.y + 24, r * 1.05, r * 0.3, "rgba(24, 42, 30, 0.3)");
+
+      // Ствол и ветви.
+      ctx.fillStyle = "#503b2b";
+      ctx.fillRect(tree.x - 7, tree.y - 2, 14, 33);
+      ctx.fillStyle = "#79583b";
+      ctx.fillRect(tree.x - 5, tree.y, 5, 28);
+      ctx.fillStyle = "#5b422e";
+      ctx.fillRect(tree.x - 2, tree.y + 5, 4, 17);
+
+      // Многослойная крона с небольшими бликами.
+      ellipse(ctx, tree.x + sway, tree.y - 17, r * 0.8, r * 0.62, "#244d35");
+      ellipse(ctx, tree.x - r * 0.38 + sway, tree.y - 22, r * 0.53, r * 0.48, "#326642");
+      ellipse(ctx, tree.x + r * 0.35 + sway, tree.y - 24, r * 0.55, r * 0.5, "#3b7247");
+      ellipse(ctx, tree.x + sway, tree.y - 34, r * 0.56, r * 0.48, "#477d4d");
+
+      ellipse(ctx, tree.x - r * 0.22 + sway, tree.y - 38, r * 0.2, r * 0.14, "#699354");
+      ellipse(ctx, tree.x + r * 0.31 + sway, tree.y - 22, r * 0.17, r * 0.12, "#5e8a4c");
+      ellipse(ctx, tree.x - r * 0.42 + sway, tree.y - 17, r * 0.13, r * 0.1, "#568149");
+    }
+
+    function drawStoneBuilding(x, y, variant) {
+      // Тени под руинами.
+      ellipse(ctx, x + 12, y + 13, 75, 18, "rgba(30, 42, 33, 0.28)");
+
+      const stone = "#817965";
+      const light = "#a49a7c";
+      const dark = "#514e43";
+      const inner = "#383a35";
+
+      if (variant === "tower") {
+        // Остатки квадратной башни с проваленной крышей.
+        ctx.fillStyle = dark;
+        ctx.fillRect(x - 45, y - 22, 90, 60);
+        ctx.fillStyle = stone;
+        ctx.fillRect(x - 42, y - 24, 18, 60);
+        ctx.fillRect(x + 24, y - 17, 18, 53);
+        ctx.fillRect(x - 25, y - 24, 50, 15);
+        ctx.fillStyle = inner;
+        ctx.fillRect(x - 22, y - 7, 46, 40);
+        ctx.fillStyle = light;
+        ctx.fillRect(x - 46, y - 28, 22, 8);
+        ctx.fillRect(x + 23, y - 22, 22, 8);
+        ctx.fillRect(x - 8, y - 40, 18, 11);
+        ctx.fillRect(x + 28, y - 36, 15, 11);
+        ctx.fillStyle = "#6b6553";
+        ctx.fillRect(x - 12, y + 5, 24, 31);
+      } else if (variant === "house") {
+        // Дом без большей части крыши, с проломом в стене.
+        ctx.fillStyle = dark;
+        ctx.fillRect(x - 62, y - 19, 124, 58);
+        ctx.fillStyle = stone;
+        ctx.fillRect(x - 58, y - 23, 18, 55);
+        ctx.fillRect(x + 41, y - 18, 17, 52);
+        ctx.fillRect(x - 40, y - 22, 30, 15);
+        ctx.fillRect(x + 8, y - 23, 35, 15);
+        ctx.fillStyle = inner;
+        ctx.fillRect(x - 36, y - 6, 74, 39);
+        ctx.fillStyle = light;
+        ctx.fillRect(x - 61, y - 29, 27, 8);
+        ctx.fillRect(x + 37, y - 27, 24, 8);
+        ctx.fillStyle = "#665e4d";
+        ctx.fillRect(x - 7, y + 5, 28, 29);
+        ctx.fillStyle = "#a49a7c";
+        ctx.fillRect(x - 68, y + 28, 22, 10);
+        ctx.fillRect(x + 54, y + 23, 24, 12);
+      } else if (variant === "wall") {
+        // Несколько уцелевших секций старой каменной стены.
+        ctx.fillStyle = stone;
+        ctx.fillRect(x - 72, y + 4, 52, 16);
+        ctx.fillRect(x - 72, y - 28, 15, 46);
+        ctx.fillRect(x - 25, y - 18, 14, 35);
+        ctx.fillRect(x + 2, y + 2, 64, 17);
+        ctx.fillRect(x + 49, y - 25, 16, 43);
+        ctx.fillStyle = light;
+        ctx.fillRect(x - 77, y - 34, 24, 8);
+        ctx.fillRect(x - 30, y - 24, 24, 8);
+        ctx.fillRect(x + 45, y - 32, 24, 8);
+        ctx.fillStyle = dark;
+        ctx.fillRect(x - 51, y + 9, 21, 6);
+        ctx.fillRect(x + 18, y + 8, 24, 6);
+        ctx.fillStyle = "#696352";
+        ctx.fillRect(x - 65, y + 22, 24, 5);
+        ctx.fillRect(x + 38, y + 22, 32, 5);
+      }
     }
 
     function drawRuins() {
-      // Обрушенная сторожевая башня.
-      ctx.fillStyle = "#777363";
-      ctx.fillRect(1420, 1020, 75, 18);
-      ctx.fillRect(1430, 1000, 18, 30);
-      ctx.fillRect(1470, 990, 18, 40);
-      ctx.fillStyle = "#514f45";
-      ctx.fillRect(1445, 1020, 12, 18);
-      ctx.fillRect(1485, 1020, 12, 18);
+      drawStoneBuilding(1450, 1050, "tower");
+      drawStoneBuilding(3100, 760, "house");
+      drawStoneBuilding(3400, 1770, "wall");
 
-      // Остатки маленького дома.
-      ctx.fillStyle = "#817861";
-      ctx.fillRect(3060, 730, 100, 18);
-      ctx.fillRect(3060, 730, 14, 62);
-      ctx.fillRect(3145, 730, 14, 34);
-      ctx.fillStyle = "#554f42";
-      ctx.fillRect(3080, 750, 30, 8);
-
-      // Разрушенные стены.
-      ctx.fillStyle = "#817861";
-      ctx.fillRect(3350, 1730, 95, 14);
-      ctx.fillRect(3350, 1730, 14, 62);
-      ctx.fillRect(3390, 1730, 14, 36);
-      ctx.fillRect(3430, 1730, 14, 52);
-      ctx.fillStyle = "#5c5547";
-      ctx.fillRect(3370, 1718, 24, 12);
-
-      // Старый лагерь: кострище и деревянные обломки.
-      ellipse(ctx, 1850, 2100, 25, 13, "#594633");
-      ellipse(ctx, 1850, 2095, 13, 7, "#b46b3e");
+      // Заброшенный лагерь — кострище и остатки деревянного укрытия.
+      ellipse(ctx, 1850, 2100, 34, 18, "#574732");
+      ellipse(ctx, 1850, 2095, 18, 9, "#ad6338");
       ctx.fillStyle = "#765337";
-      ctx.fillRect(1815, 2070, 42, 6);
-      ctx.fillRect(1840, 2060, 38, 6);
+      ctx.fillRect(1798, 2058, 58, 8);
+      ctx.fillRect(1835, 2047, 54, 8);
+      ctx.fillStyle = "#403b30";
+      ctx.fillRect(1818, 2063, 5, 18);
     }
 
     function drawMineEntrance() {
-      // Каменный вход в шахту.
-      ellipse(ctx, 1450, 2150, 43, 35, "#655d4d");
-      ellipse(ctx, 1450, 2158, 27, 24, "#1a2021");
-      ctx.fillStyle = "#796d57";
-      ctx.fillRect(1412, 2143, 13, 24);
-      ctx.fillRect(1475, 2143, 13, 24);
-      ctx.fillStyle = "#8b795c";
-      ctx.fillRect(1425, 2118, 14, 10);
-      ctx.fillRect(1460, 2115, 16, 12);
+      const x = 1450;
+      const y = 2150;
+
+      ellipse(ctx, x + 5, y + 28, 55, 17, "rgba(20, 32, 27, 0.35)");
+
+      // Неровный каменный портал.
+      ctx.fillStyle = "#514e43";
+      ctx.fillRect(x - 42, y - 22, 84, 55);
+      ctx.fillStyle = "#887d64";
+      ctx.fillRect(x - 39, y - 22, 17, 30);
+      ctx.fillRect(x + 24, y - 18, 17, 33);
+      ctx.fillRect(x - 23, y - 36, 22, 15);
+      ctx.fillRect(x + 2, y - 39, 24, 18);
+
+      // Совершенно тёмный проход внутрь шахты.
+      ctx.fillStyle = "#101516";
+      ctx.beginPath();
+      ctx.ellipse(x, y + 7, 23, 27, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(x + 23, y + 26);
+      ctx.lineTo(x - 23, y + 26);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#9a8969";
+      ctx.fillRect(x - 47, y - 27, 23, 8);
+      ctx.fillRect(x + 20, y - 32, 25, 8);
     }
 
     function drawFind(find, time) {
       if (collected.has(find.name)) return;
 
-      const pulse = 1 + Math.sin(time / 220) * 0.12;
+      const pulse = 1 + Math.sin(time / 220) * 0.08;
 
       ctx.save();
       ctx.translate(find.x, find.y);
       ctx.scale(pulse, pulse);
 
-      if (find.kind === "mine") {
-        drawMineEntrance();
-      } else if (find.kind === "plane") {
-        ctx.fillStyle = "#868d85";
-        ctx.fillRect(-28, -8, 50, 16);
-        ctx.fillRect(-5, -22, 12, 44);
-        ctx.fillStyle = "#c8c0a5";
-        ctx.fillRect(-22, -4, 18, 5);
+      if (find.kind === "plane") {
+        ctx.fillStyle = "#69716d";
+        ctx.fillRect(-34, -9, 61, 18);
+        ctx.fillRect(-9, -27, 17, 54);
+        ctx.fillStyle = "#a6aa9d";
+        ctx.fillRect(-26, -5, 22, 5);
+        ctx.fillStyle = "#4d5552";
+        ctx.fillRect(20, -14, 12, 12);
       } else if (find.kind === "berries") {
-        ellipse(ctx, -5, 0, 7, 7, "#e87678");
-        ellipse(ctx, 5, -3, 7, 7, "#c94d5b");
-        ellipse(ctx, 3, 6, 6, 6, "#e87678");
+        ellipse(ctx, -8, 2, 8, 8, "#d94c58");
+        ellipse(ctx, 4, -5, 8, 8, "#e87678");
+        ellipse(ctx, 9, 6, 7, 7, "#b93c4c");
+        ctx.fillStyle = "#487447";
+        ctx.fillRect(-2, -15, 5, 8);
       } else if (find.kind === "bottle") {
-        ctx.fillStyle = "#89d5c3";
-        ctx.fillRect(-6, -12, 12, 24);
-        ctx.fillRect(-3, -17, 6, 6);
-        ctx.fillStyle = "#c7eee0";
-        ctx.fillRect(-3, -8, 3, 12);
+        ctx.fillStyle = "#6db3a2";
+        ctx.fillRect(-8, -15, 16, 29);
+        ctx.fillRect(-4, -22, 8, 8);
+        ctx.fillStyle = "#b5e1ca";
+        ctx.fillRect(-5, -12, 4, 17);
+        ctx.fillStyle = "#52625a";
+        ctx.fillRect(-9, 11, 18, 4);
       }
 
-      ctx.strokeStyle = "#f4ead1";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 31, 0, Math.PI * 2);
-      ctx.stroke();
+      if (find.kind !== "mine") {
+        ctx.strokeStyle = "#f4ead1";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 36, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       ctx.restore();
     }
@@ -431,95 +523,90 @@ button:hover { background: #38564b; }
       const x = player.x;
       const y = player.y;
 
-      ellipse(ctx, x, y + 15, 17, 7, "rgba(20, 35, 29, 0.4)");
+      ellipse(ctx, x + 3, y + 24, 19, 7, "rgba(20, 35, 29, 0.42)");
 
       // Рюкзак.
-      ctx.fillStyle = "#82583b";
-      ctx.fillRect(x - 15, y - 10, 8, 18);
+      ctx.fillStyle = "#704b32";
+      ctx.fillRect(x - 17, y - 13, 9, 23);
+      ctx.fillStyle = "#9a7046";
+      ctx.fillRect(x - 16, y - 12, 4, 17);
 
-      // Тело.
+      // Куртка и руки.
       ctx.fillStyle = "#344c4a";
-      ctx.fillRect(x - 10, y - 7, 20, 23);
-      ctx.fillStyle = "#526b55";
-      ctx.fillRect(x - 8, y - 6, 6, 17);
+      ctx.fillRect(x - 11, y - 9, 22, 27);
+      ctx.fillStyle = "#536c55";
+      ctx.fillRect(x - 8, y - 8, 6, 19);
+      ctx.fillStyle = "#c5a77b";
+      ctx.fillRect(x - 15, y - 6, 5, 16);
+      ctx.fillRect(x + 10, y - 6, 5, 16);
 
-      // Голова и волосы.
-      ctx.fillStyle = "#e7c992";
-      ctx.fillRect(x - 9, y - 23, 18, 17);
-      ctx.fillStyle = "#49392e";
-      ctx.fillRect(x - 9, y - 24, 18, 5);
+      // Голова, волосы и лицо.
+      ctx.fillStyle = "#d6b486";
+      ctx.fillRect(x - 9, y - 28, 18, 18);
+      ctx.fillStyle = "#48392f";
+      ctx.fillRect(x - 10, y - 30, 20, 6);
+      ctx.fillRect(x - 9, y - 25, 4, 5);
+      ctx.fillStyle = "#252a29";
+      ctx.fillRect(x + (player.facing > 0 ? 3 : -6), y - 20, 3, 3);
 
-      ctx.fillStyle = "#242f34";
-      ctx.fillRect(x + (player.facing > 0 ? 3 : -6), y - 17, 3, 3);
-
-      // Ноги.
-      ctx.fillStyle = "#252f33";
-      ctx.fillRect(x - 8, y + 15, 6, 10 + step);
-      ctx.fillRect(x + 2, y + 15, 6, 10 - step);
+      // Брюки и шагающие ноги.
+      ctx.fillStyle = "#353d3c";
+      ctx.fillRect(x - 9, y + 17, 7, 11 + step);
+      ctx.fillRect(x + 2, y + 17, 7, 11 - step);
+      ctx.fillStyle = "#262d2d";
+      ctx.fillRect(x - 10, y + 26 + step, 9, 4);
+      ctx.fillRect(x + 2, y + 26 - step, 9, 4);
     }
 
     function drawMap() {
       const w = mapCanvas.width;
       const h = mapCanvas.height;
-      const scaleX = w / world.width;
-      const scaleY = h / world.height;
+      const sx = w / world.width;
+      const sy = h / world.height;
 
       mapCtx.clearRect(0, 0, w, h);
       mapCtx.fillStyle = "#15515b";
       mapCtx.fillRect(0, 0, w, h);
 
-      mapCtx.fillStyle = "#c8b47e";
-      mapCtx.beginPath();
+      function mapIsland(rx, ry, color, insetX = 0, insetY = 0) {
+        mapCtx.fillStyle = color;
+        mapCtx.beginPath();
 
-      for (let i = 0; i <= 120; i++) {
-        const angle = (i / 120) * Math.PI * 2;
-        const x = island.x + Math.cos(angle) * island.rx;
-        const y = island.y + Math.sin(angle) * island.ry;
-        const edge = islandEdge(x, y);
-        const px = (island.x + (x - island.x) * edge) * scaleX;
-        const py = (island.y + (y - island.y) * edge) * scaleY;
+        for (let i = 0; i <= 120; i++) {
+          const angle = (i / 120) * Math.PI * 2;
+          const x = island.x + Math.cos(angle) * rx;
+          const y = island.y + Math.sin(angle) * ry;
+          const edge = islandEdge(x, y);
+          const px = (island.x + (x - island.x) * edge) * sx;
+          const py = (island.y + (y - island.y) * edge) * sy;
 
-        if (i === 0) mapCtx.moveTo(px, py);
-        else mapCtx.lineTo(px, py);
+          if (i === 0) mapCtx.moveTo(px, py);
+          else mapCtx.lineTo(px, py);
+        }
+
+        mapCtx.closePath();
+        mapCtx.fill();
       }
 
-      mapCtx.closePath();
-      mapCtx.fill();
-
-      mapCtx.fillStyle = "#47794d";
-      mapCtx.beginPath();
-
-      for (let i = 0; i <= 120; i++) {
-        const angle = (i / 120) * Math.PI * 2;
-        const x = island.x + Math.cos(angle) * (island.rx - 125);
-        const y = island.y + Math.sin(angle) * (island.ry - 115);
-        const edge = islandEdge(x, y);
-        const px = (island.x + (x - island.x) * edge) * scaleX;
-        const py = (island.y + (y - island.y) * edge) * scaleY;
-
-        if (i === 0) mapCtx.moveTo(px, py);
-        else mapCtx.lineTo(px, py);
-      }
-
-      mapCtx.closePath();
-      mapCtx.fill();
+      mapIsland(island.rx, island.ry, "#c8b47e");
+      mapIsland(island.rx - 125, island.ry - 115, "#47794d");
 
       for (const ruin of ruins) {
-        ellipse(mapCtx, ruin.x * scaleX, ruin.y * scaleY, 3, 3, "#a58b5e");
+        ellipse(mapCtx, ruin.x * sx, ruin.y * sy, 3.5, 3.5, "#b69a67");
       }
 
-      ellipse(mapCtx, 1450 * scaleX, 2150 * scaleY, 4, 4, "#15191b");
+      ellipse(mapCtx, 1450 * sx, 2150 * sy, 4, 4, "#111617");
 
       for (const find of finds) {
         if (find.kind === "mine" || collected.has(find.name)) continue;
-        ellipse(mapCtx, find.x * scaleX, find.y * scaleY, 3, 3, find.color);
+        ellipse(mapCtx, find.x * sx, find.y * sy, 3, 3, find.color);
       }
 
-      ellipse(mapCtx, player.x * scaleX, player.y * scaleY, 5, 5, "#ff5555");
-      mapCtx.strokeStyle = "#ffffff";
+      ellipse(mapCtx, player.x * sx, player.y * sy, 5, 5, "#ff5555");
+      mapCtx.strokeStyle = "#fff";
       mapCtx.lineWidth = 1.5;
       mapCtx.beginPath();
-      mapCtx.arc(player.x * scaleX, player.y * scaleY, 5, 0, Math.PI * 2);
+      mapCtx.arc(player.x * sx, player.y * sy, 5, 0, Math.PI * 2);
       mapCtx.stroke();
     }
 
@@ -532,7 +619,7 @@ button:hover { background: #38564b; }
       ctx.imageSmoothingEnabled = false;
     }
 
-    window.addEventListener("resize", resizeCanvas);
+    addEventListener("resize", resizeCanvas);
     resizeCanvas();
 
     function update() {
@@ -574,7 +661,7 @@ button:hover { background: #38564b; }
       for (const find of finds) {
         if (collected.has(find.name)) continue;
 
-        if (Math.hypot(player.x - find.x, player.y - find.y) < 38) {
+        if (Math.hypot(player.x - find.x, player.y - find.y) < 42) {
           collected.add(find.name);
           status.textContent =
             `Ты нашёл: ${find.name}. Найдено: ${collected.size}/${finds.length}.`;
@@ -630,24 +717,23 @@ button:hover { background: #38564b; }
       ctx.save();
       ctx.translate(viewWidth / 2, viewHeight / 2);
       ctx.scale(zoom, zoom);
-      ctx.translate(-player.x, -player.y);
-      ctx.translate(player.x - camera.x, player.y - camera.y);
+      ctx.translate(-camera.x, -camera.y);
 
+      drawIslandBase();
       drawWater(time);
-      drawIsland(time);
+      drawGroundDetails(time);
+
+      for (const tree of trees) drawTree(tree, time);
+
+      drawRuins();
       drawMineEntrance();
-
-      for (const ruin of ruins) {
-        // Маркеры руин не заменяют сами нарисованные строения.
-        void ruin;
-      }
-
       finds.forEach((find) => drawFind(find, time));
       drawPlayer(time);
 
       ctx.restore();
 
       if (!mapPanel.hidden) drawMap();
+
       requestAnimationFrame(frame);
     }
 
